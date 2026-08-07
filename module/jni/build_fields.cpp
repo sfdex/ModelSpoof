@@ -16,6 +16,7 @@ bool clear_pending_exception(JNIEnv *environment) noexcept {
 BuildWriteResult write_build_fields(JNIEnv *environment) noexcept {
     BuildWriteResult result{};
     if (environment == nullptr) return result;
+    if (environment->ExceptionCheck()) return result;
 
     jclass build_class = environment->FindClass("android/os/Build");
     if (clear_pending_exception(environment) || build_class == nullptr) {

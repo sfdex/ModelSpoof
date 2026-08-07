@@ -42,6 +42,16 @@ require_entry "skip_mount"
 require_entry "zygisk/arm64-v8a.so"
 require_entry "zygisk/armeabi-v7a.so"
 
+EXPECTED_ENTRIES=$(printf '%s\n' \
+  "module.prop" \
+  "skip_mount" \
+  "zygisk/arm64-v8a.so" \
+  "zygisk/armeabi-v7a.so" | LC_ALL=C sort)
+if [ "$(printf '%s\n' "$ENTRIES" | LC_ALL=C sort)" != "$EXPECTED_ENTRIES" ]; then
+  echo "package contains unexpected entries" >&2
+  exit 1
+fi
+
 if printf '%s\n' "$ENTRIES" | grep -Eq '(^|/)system\.prop$|^system/'; then
   echo "package contains a prohibited global system override" >&2
   exit 1
@@ -69,8 +79,12 @@ trap 'rm -rf "$VERIFY_TMP_DIR"' EXIT HUP INT TERM
 
 for ABI in arm64-v8a armeabi-v7a; do
   unzip -p "$ZIP_PATH" "zygisk/$ABI.so" > "$VERIFY_TMP_DIR/$ABI.so"
-  if ! "$READELF" -Ws "$VERIFY_TMP_DIR/$ABI.so" | grep -Fq 'zygisk_module_entry'; then
-    echo "missing zygisk_module_entry export in $ABI" >&2
+  if ! "$READELF" -Ws "$VERIFY_TMP_DIR/$ABI.so" | awk '
+    $4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" &&
+    $7 != "UND" && $8 == "zygisk_module_entry" { found = 1 }
+    END { exit(found ? 0 : 1) }
+  '; then
+    echo "missing defined GLOBAL DEFAULT zygisk_module_entry export in $ABI" >&2
     exit 1
   fi
 done

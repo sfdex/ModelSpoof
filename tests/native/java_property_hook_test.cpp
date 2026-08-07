@@ -54,6 +54,19 @@ void missing_original_returns_default_without_throwing() {
     EXPECT_FALSE(fake.has_exception());
 }
 
+void preexisting_exception_is_preserved_without_jni_work() {
+    FakeJni fake;
+    fake.seed_exception();
+    s26spoof::set_original_java_property_get(fake_java_property_get);
+    const jstring fallback = fake.string("fallback");
+    const jstring result = s26spoof::hooked_java_property_get(
+        fake.environment(), nullptr, fake.string("ro.product.model"), fallback);
+
+    EXPECT_TRUE(result == fallback);
+    EXPECT_TRUE(fake.has_exception());
+    EXPECT_EQ(fake.cleared_exception_count(), 0);
+}
+
 }  // namespace
 
 int main() {
@@ -61,5 +74,6 @@ int main() {
     unrelated_java_property_delegates_to_original();
     utf_failure_is_cleared_before_fallback();
     missing_original_returns_default_without_throwing();
+    preexisting_exception_is_preserved_without_jni_work();
     return test_support::finish("java_property_hook_test");
 }

@@ -42,11 +42,25 @@ void writer_handles_null_environment() {
     EXPECT_FALSE(result.exception_cleared);
 }
 
+void writer_preserves_preexisting_exception() {
+    FakeJni fake;
+    fake.seed_exception();
+    const BuildWriteResult result = write_build_fields(fake.environment());
+
+    EXPECT_EQ(result.attempted, static_cast<unsigned char>(0));
+    EXPECT_EQ(result.succeeded, static_cast<unsigned char>(0));
+    EXPECT_FALSE(result.exception_cleared);
+    EXPECT_TRUE(fake.has_exception());
+    EXPECT_EQ(fake.cleared_exception_count(), 0);
+    EXPECT_NULL(fake.value_for("MODEL"));
+}
+
 }  // namespace
 
 int main() {
     writer_updates_all_five_fields();
     writer_clears_one_field_failure_and_continues();
     writer_handles_null_environment();
+    writer_preserves_preexisting_exception();
     return test_support::finish("build_fields_test");
 }

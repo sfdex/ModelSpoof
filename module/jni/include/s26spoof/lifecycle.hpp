@@ -11,5 +11,6 @@ struct LifecycleActions {
 };
 
 LifecycleActions lifecycle_actions_for_process(const char *process_name) noexcept;
+LifecycleActions lifecycle_actions_for_server() noexcept;
 
 }  // namespace s26spoof

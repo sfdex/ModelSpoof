@@ -15,4 +15,14 @@ LifecycleActions lifecycle_actions_for_process(const char *process_name) noexcep
     };
 }
 
+LifecycleActions lifecycle_actions_for_server() noexcept {
+    return LifecycleActions{
+        false,
+        true,
+        false,
+        false,
+        false,
+    };
+}
+
 }  // namespace s26spoof

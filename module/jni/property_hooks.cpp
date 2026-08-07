@@ -65,7 +65,9 @@ jstring hooked_java_property_get(JNIEnv *environment, jclass type, jstring key,
         return default_value;
     };
 
-    if (environment == nullptr || key == nullptr) return delegate();
+    if (environment == nullptr) return delegate();
+    if (environment->ExceptionCheck()) return default_value;
+    if (key == nullptr) return delegate();
     const char *key_chars = environment->GetStringUTFChars(key, nullptr);
     if (environment->ExceptionCheck() || key_chars == nullptr) {
         if (key_chars != nullptr) environment->ReleaseStringUTFChars(key, key_chars);

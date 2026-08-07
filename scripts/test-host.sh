@@ -38,6 +38,17 @@ run_property_hooks() {
     "$PROJECT_ROOT/module/jni/core.cpp" \
     -o "$BUILD_DIR/property_hooks_test"
   "$BUILD_DIR/property_hooks_test"
+
+  $CXX -std=c++17 -Wall -Wextra -Werror \
+    -idirafter "$JNI_INCLUDE" \
+    -I"$PROJECT_ROOT/module/jni/include" \
+    -I"$PROJECT_ROOT/tests/native" \
+    "$PROJECT_ROOT/tests/native/native_hooks_test.cpp" \
+    "$PROJECT_ROOT/module/jni/native_hooks.cpp" \
+    "$PROJECT_ROOT/module/jni/property_hooks.cpp" \
+    "$PROJECT_ROOT/module/jni/core.cpp" \
+    -o "$BUILD_DIR/native_hooks_test"
+  "$BUILD_DIR/native_hooks_test"
 }
 
 require_ndk() {

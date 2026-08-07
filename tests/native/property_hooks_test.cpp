@@ -53,7 +53,7 @@ void property_get_overrides_only_approved_keys() {
     EXPECT_STREQ(value, "15.0");
 }
 
-void property_get_fails_open_without_an_original() {
+void uninstalled_wrapper_handles_a_missing_original_safely() {
     set_original_property_get(nullptr);
     char value[92] = {'x', '\0'};
     EXPECT_EQ(hooked_property_get("ro.build.version.release", value), 0);
@@ -102,7 +102,7 @@ void read_callback_handles_missing_functions() {
 
 int main() {
     property_get_overrides_only_approved_keys();
-    property_get_fails_open_without_an_original();
+    uninstalled_wrapper_handles_a_missing_original_safely();
     read_callback_substitutes_recognized_value_and_preserves_metadata();
     read_callback_preserves_unrelated_values();
     read_callback_handles_missing_functions();

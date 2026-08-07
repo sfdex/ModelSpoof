@@ -5,6 +5,7 @@ namespace {
 
 using s26spoof::LifecycleActions;
 using s26spoof::lifecycle_actions_for_process;
+using s26spoof::lifecycle_actions_for_server;
 
 void target_process_keeps_library_and_enables_every_layer() {
     const LifecycleActions main =
@@ -42,10 +43,20 @@ void non_target_process_unloads_without_installing_anything() {
     EXPECT_FALSE(malformed.write_build_fields);
 }
 
+void system_server_always_unloads_without_installing_anything() {
+    const LifecycleActions server = lifecycle_actions_for_server();
+    EXPECT_FALSE(server.target);
+    EXPECT_TRUE(server.unload_library);
+    EXPECT_FALSE(server.install_java_hook);
+    EXPECT_FALSE(server.install_native_hooks);
+    EXPECT_FALSE(server.write_build_fields);
+}
+
 }  // namespace
 
 int main() {
     target_process_keeps_library_and_enables_every_layer();
     non_target_process_unloads_without_installing_anything();
+    system_server_always_unloads_without_installing_anything();
     return test_support::finish("lifecycle_test");
 }

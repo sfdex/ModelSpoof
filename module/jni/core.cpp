@@ -22,11 +22,11 @@ constexpr const char *kPropertyPrefixes[] = {
 };
 
 constexpr PropertyValue kPropertyValues[] = {
-    {"manufacturer", "samsung"},
-    {"brand", "samsung"},
-    {"model", "SM-S9480"},
-    {"device", "s26ultra"},
-    {"name", "s26ultrachn"},
+    {"manufacturer", kManufacturer},
+    {"brand", kBrand},
+    {"model", kModel},
+    {"device", kDevice},
+    {"name", kProduct},
 };
 
 const char *find_suffix_value(const char *suffix) noexcept {

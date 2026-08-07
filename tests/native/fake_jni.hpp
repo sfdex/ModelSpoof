@@ -41,6 +41,7 @@ public:
 
     void fail_field(const char *field_name) { failed_field_ = field_name; }
     void fail_utf_access() { fail_utf_access_ = true; }
+    void seed_exception() { exception_pending_ = true; }
     bool has_exception() const { return exception_pending_; }
     int cleared_exception_count() const { return cleared_exception_count_; }
 

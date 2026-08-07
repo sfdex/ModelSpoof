@@ -51,7 +51,7 @@ The process matcher accepts exactly:
 
 It rejects similar prefixes such as `com.ruanmei.ithome2`, empty names, and all system processes. `preAppSpecialize` reads `nice_name` once and stores a per-process target flag.
 
-For non-target processes, the module sets `DLCLOSE_MODULE_LIBRARY` and performs no field writes or hooks. For target processes, it keeps the library loaded because installed hook function pointers remain inside the module.
+For non-target processes, the module sets `DLCLOSE_MODULE_LIBRARY` and performs no field writes or hooks. For target processes, it keeps the library loaded because installed hook function pointers remain inside the module. The system-server specialization path always requests `DLCLOSE_MODULE_LIBRARY` and never installs hooks or writes fields.
 
 ## Components
 
@@ -78,7 +78,7 @@ The `name` property maps to `s26ultrachn`. Unknown, null, version, fingerprint, 
 
 ### Build field writer
 
-After specialization, the writer finds `android/os/Build` and updates the five static `String` fields with `SetStaticObjectField`. Each field is handled independently. It deletes local references and checks and clears JNI exceptions after every lookup and write so one unavailable field cannot abort the remaining updates or escape into the application.
+After specialization, the writer finds `android/os/Build` and updates the five static `String` fields with `SetStaticObjectField`. Each field is handled independently. It deletes local references, preserves an exception that was already pending on entry, and clears only failures caused by its own lookups and writes so one unavailable field cannot abort the remaining updates or escape into the application.
 
 ### Java system-property hook
 
@@ -97,7 +97,7 @@ Before specialization, the module parses `/proc/self/maps`, de-duplicates mapped
 
 The read-callback hook delegates to the original reader with a wrapper callback. The wrapper substitutes only recognized name/value pairs before invoking the caller's original callback. Unknown keys preserve the original callback arguments exactly.
 
-If map parsing, hook registration, or `pltHookCommit` fails, the module logs the failure and continues with the JNI field writer and any Java hook that succeeded.
+Before registering either native hook, the module resolves both bionic implementations with `dlsym` and publishes them as fail-open delegates. If either delegate is unavailable, no native hook is registered. If `pltHookCommit` fails after partially applying changes, any active wrapper still delegates unrelated reads to the pre-published originals. The module logs each hook status separately and continues with the JNI field writer and any Java hook that succeeded.
 
 ## Lifecycle and Data Flow
 
@@ -108,6 +108,8 @@ If map parsing, hook registration, or `pltHookCommit` fails, the module logs the
 5. After Android applies the target application's sandbox, `postAppSpecialize` updates the five `android.os.Build` fields.
 6. A single diagnostic log line reports which layers installed and the final five field values. Individual failures are logged without sensitive data.
 7. IT之家 starts. Static Build reads use the rewritten fields; matching property reads use the hook mapping; all unrelated reads call their original implementations.
+
+The system-server callback is separate from this flow and immediately requests module unload.
 
 ## Error Handling and Safety
 
@@ -126,6 +128,7 @@ If map parsing, hook registration, or `pltHookCommit` fails, the module logs the
 - Compile with Android NDK r27 or newer and API level 35.
 - Build `arm64-v8a` and `armeabi-v7a` without the NDK C++ STL, following the official Zygisk sample guidance.
 - Package `module.prop`, `skip_mount`, and the two ABI libraries as `zygisk/arm64-v8a.so` and `zygisk/armeabi-v7a.so`.
+- Normalize archive timestamps from `SOURCE_DATE_EPOCH` (or the Git commit time) so clean builds are byte-for-byte reproducible.
 - Do not include `system.prop` or a mounted `system` directory.
 
 ## Testing
@@ -139,6 +142,7 @@ Host-side tests run before Android compilation and cover:
 - Pass-through of unknown, Android-version, fingerprint, serial, and hardware properties.
 - Correct bounded-copy byte count and null termination.
 - Identity constants, including `SM-S9480`, and the absence of version overrides.
+- System-server unload behavior, pre-existing JNI exception preservation, and native-hook failure/partial-success states.
 
 Build verification covers:
 
@@ -146,6 +150,7 @@ Build verification covers:
 - Successful NDK compilation for both requested ABIs.
 - Expected exported Zygisk entry point in both shared libraries.
 - ZIP contents, module metadata, absence of `system.prop`, and correct ABI filenames.
+- Matching SHA-256 hashes from two clean builds.
 
 On-device verification requires an Android 15 phone with Magisk/Zygisk and IT之家 installed. After flashing and rebooting:
 

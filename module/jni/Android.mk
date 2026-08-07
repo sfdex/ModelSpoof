@@ -6,6 +6,7 @@ LOCAL_SRC_FILES := \
     core.cpp \
     maps.cpp \
     property_hooks.cpp \
+    native_hooks.cpp \
     build_fields.cpp \
     lifecycle.cpp \
     module.cpp
@@ -19,5 +20,5 @@ LOCAL_CPPFLAGS := \
     -ffunction-sections \
     -fdata-sections
 LOCAL_LDFLAGS := -Wl,--gc-sections
-LOCAL_LDLIBS := -llog -lstdc++
+LOCAL_LDLIBS := -llog -ldl -lstdc++
 include $(BUILD_SHARED_LIBRARY)

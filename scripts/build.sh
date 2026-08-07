@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+export LC_ALL=C
+export TZ=UTC
+
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 DEFAULT_NDK=/Users/dijkstra/Library/Android/sdk/ndk/28.2.13676358
 ZY_NDK_ROOT=${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$DEFAULT_NDK}}
@@ -23,6 +26,26 @@ fi
 
 export ANDROID_NDK_ROOT=$ZY_NDK_ROOT
 
+BUILD_EPOCH=${SOURCE_DATE_EPOCH:-}
+if [ -z "$BUILD_EPOCH" ]; then
+  BUILD_EPOCH=$(git -C "$PROJECT_ROOT" log -1 --format=%ct 2>/dev/null || true)
+fi
+if [ -z "$BUILD_EPOCH" ]; then
+  BUILD_EPOCH=315532800
+fi
+case "$BUILD_EPOCH" in
+  *[!0-9]*)
+    echo "SOURCE_DATE_EPOCH must be a non-negative integer" >&2
+    exit 2
+    ;;
+esac
+
+if ARCHIVE_TIMESTAMP=$(date -u -r "$BUILD_EPOCH" +%Y%m%d%H%M.%S 2>/dev/null); then
+  :
+else
+  ARCHIVE_TIMESTAMP=$(date -u -d "@$BUILD_EPOCH" +%Y%m%d%H%M.%S)
+fi
+
 "$PROJECT_ROOT/scripts/test-host.sh" all
 "$ZY_NDK_ROOT/ndk-build" -C "$PROJECT_ROOT/module" -j1
 
@@ -39,6 +62,7 @@ cp "$PROJECT_ROOT/module/module.prop" "$STAGE_DIR/module.prop"
 cp "$PROJECT_ROOT/module/skip_mount" "$STAGE_DIR/skip_mount"
 cp "$ARM64_LIBRARY" "$STAGE_DIR/zygisk/arm64-v8a.so"
 cp "$ARM32_LIBRARY" "$STAGE_DIR/zygisk/armeabi-v7a.so"
+find "$STAGE_DIR" -type f -exec touch -t "$ARCHIVE_TIMESTAMP" {} +
 
 rm -f "$OUTPUT_ZIP"
 (

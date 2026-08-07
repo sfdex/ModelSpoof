@@ -8,13 +8,18 @@ struct BuildField {
 };
 
 inline constexpr char kPackageName[] = "com.ruanmei.ithome";
+inline constexpr char kManufacturer[] = "samsung";
+inline constexpr char kBrand[] = "samsung";
+inline constexpr char kModel[] = "SM-S9480";
+inline constexpr char kDevice[] = "s26ultra";
+inline constexpr char kProduct[] = "s26ultrachn";
 
 inline constexpr BuildField kBuildFields[] = {
-    {"MANUFACTURER", "samsung"},
-    {"BRAND", "samsung"},
-    {"MODEL", "SM-S9480"},
-    {"DEVICE", "s26ultra"},
-    {"PRODUCT", "s26ultrachn"},
+    {"MANUFACTURER", kManufacturer},
+    {"BRAND", kBrand},
+    {"MODEL", kModel},
+    {"DEVICE", kDevice},
+    {"PRODUCT", kProduct},
 };
 
 }  // namespace s26spoof

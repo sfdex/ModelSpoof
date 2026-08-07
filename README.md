@@ -55,8 +55,8 @@ adb shell monkey -p com.ruanmei.ithome 1
 adb logcat -d -s S26Spoof
 ```
 
-完整成功日志应包含 `java=1 native=1 fields=5/5 model=SM-S9480`。再用一个非目标
-设备信息应用确认它仍显示手机的真实型号。
+完整成功日志应包含 `java=1 native=1 native_get=1 native_read_callback=1 fields=5/5`
+以及五个目标身份值。再用一个非目标设备信息应用确认它仍显示手机的真实型号。
 
 ## 停用
 

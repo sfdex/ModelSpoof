@@ -91,6 +91,11 @@ void bounded_copy_catches_overflow_and_termination_bugs() {
 }
 
 void build_field_table_is_complete_and_scoped() {
+    EXPECT_STREQ(s26spoof::kManufacturer, "samsung");
+    EXPECT_STREQ(s26spoof::kBrand, "samsung");
+    EXPECT_STREQ(s26spoof::kModel, "SM-S9480");
+    EXPECT_STREQ(s26spoof::kDevice, "s26ultra");
+    EXPECT_STREQ(s26spoof::kProduct, "s26ultrachn");
     EXPECT_EQ(std::size(s26spoof::kBuildFields), static_cast<std::size_t>(5));
     EXPECT_STREQ(s26spoof::kBuildFields[0].name, "MANUFACTURER");
     EXPECT_STREQ(s26spoof::kBuildFields[0].value, "samsung");
