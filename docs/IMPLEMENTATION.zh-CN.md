@@ -119,7 +119,7 @@ JNI 入口点会保留模块开始工作之前已经存在的异常。它们只�
 
 编辑 `module/jni/Application.mk` 中的 `APP_ABI`。更新 `scripts/build.sh` 中的 staging 副本以及 `scripts/verify-package.sh` 中的精确包条目。ZIP 中每个共享库都必须命名为 `zygisk/<abi>.so`。保持包的精确条目检查和 native library export 检查与 ABI 集合同步。如果其中出现支持的 ABI 声明，视情况同步 `module/module.prop` metadata、`README.md` 以及两份实现指南（`docs/IMPLEMENTATION.md` 和 `docs/IMPLEMENTATION.zh-CN.md`）。
 
-## 7. 构建、测试与调试
+## 7. 构建/测试/调试
 
 运行 host 测试套件、构建模块，并用以下命令验证生成的包：
 
@@ -153,7 +153,7 @@ target=1 java=1 native=1 native_get=1 native_read_callback=1 fields=5/5
 
 修改映射时，先运行受影响范围最小的 host 套件，然后运行 `test-host.sh all`；完成包构建后，运行精确的 ZIP 验证命令。应在目标进程中检查 runtime 日志，而不是在非目标应用或 `system_server` 中检查，因为这些进程会有意请求模块卸载。
 
-## 8. 已知限制与扩展点
+## 8. 已知限制/扩展点
 
 PLT 注册覆盖目标进程 specialize 和扫描 `/proc/self/maps` 时已经存在的可执行 ELF 映射。之后才加载的库，或直接绕过已注册 PLT entry 的调用路径，可能不经过 native replacement 而直接到达 bionic。Java `native_get` hook 和 `Build` rewrite 仍分别作用于各自路径。
 
