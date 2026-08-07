@@ -1,0 +1,65 @@
+#include "fake_jni.hpp"
+#include "s26spoof/property_hooks.hpp"
+#include "test_support.hpp"
+
+namespace {
+
+jstring fake_java_property_get(JNIEnv *, jclass, jstring, jstring default_value) {
+    return default_value;
+}
+
+void recognized_java_property_returns_spoof() {
+    FakeJni fake;
+    s26spoof::set_original_java_property_get(fake_java_property_get);
+    const jstring result = s26spoof::hooked_java_property_get(
+        fake.environment(), nullptr, fake.string("ro.product.model"),
+        fake.string("real-model"));
+
+    EXPECT_STREQ(fake.string_value(result), "SM-S9480");
+    EXPECT_FALSE(fake.has_exception());
+}
+
+void unrelated_java_property_delegates_to_original() {
+    FakeJni fake;
+    s26spoof::set_original_java_property_get(fake_java_property_get);
+    const jstring result = s26spoof::hooked_java_property_get(
+        fake.environment(), nullptr, fake.string("ro.build.version.release"),
+        fake.string("15.0"));
+
+    EXPECT_STREQ(fake.string_value(result), "15.0");
+    EXPECT_FALSE(fake.has_exception());
+}
+
+void utf_failure_is_cleared_before_fallback() {
+    FakeJni fake;
+    fake.fail_utf_access();
+    s26spoof::set_original_java_property_get(fake_java_property_get);
+    const jstring result = s26spoof::hooked_java_property_get(
+        fake.environment(), nullptr, fake.string("ro.product.model"),
+        fake.string("fallback"));
+
+    EXPECT_STREQ(fake.string_value(result), "fallback");
+    EXPECT_FALSE(fake.has_exception());
+    EXPECT_TRUE(fake.cleared_exception_count() > 0);
+}
+
+void missing_original_returns_default_without_throwing() {
+    FakeJni fake;
+    s26spoof::set_original_java_property_get(nullptr);
+    const jstring result = s26spoof::hooked_java_property_get(
+        fake.environment(), nullptr, fake.string("ro.build.version.release"),
+        fake.string("default"));
+
+    EXPECT_STREQ(fake.string_value(result), "default");
+    EXPECT_FALSE(fake.has_exception());
+}
+
+}  // namespace
+
+int main() {
+    recognized_java_property_returns_spoof();
+    unrelated_java_property_delegates_to_original();
+    utf_failure_is_cleared_before_fallback();
+    missing_original_returns_default_without_throwing();
+    return test_support::finish("java_property_hook_test");
+}

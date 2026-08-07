@@ -7,6 +7,7 @@ namespace {
 
 PropertyGetFn original_property_get = nullptr;
 PropertyReadCallbackFn original_property_read_callback = nullptr;
+JavaPropertyGetFn original_java_property_get = nullptr;
 
 struct CallbackContext {
     PropertyReadCallback callback;
@@ -31,6 +32,10 @@ void set_original_property_read_callback(PropertyReadCallbackFn function) noexce
     original_property_read_callback = function;
 }
 
+void set_original_java_property_get(JavaPropertyGetFn function) noexcept {
+    original_java_property_get = function;
+}
+
 int hooked_property_get(const char *key, char *value) noexcept {
     if (value == nullptr) return 0;
     const char *override = find_property_override(key);
@@ -49,6 +54,35 @@ void hooked_property_read_callback(const prop_info *info,
     if (original_property_read_callback == nullptr || callback == nullptr) return;
     CallbackContext context{callback, cookie};
     original_property_read_callback(info, override_read_callback, &context);
+}
+
+jstring hooked_java_property_get(JNIEnv *environment, jclass type, jstring key,
+                                 jstring default_value) noexcept {
+    const auto delegate = [&]() -> jstring {
+        if (original_java_property_get != nullptr) {
+            return original_java_property_get(environment, type, key, default_value);
+        }
+        return default_value;
+    };
+
+    if (environment == nullptr || key == nullptr) return delegate();
+    const char *key_chars = environment->GetStringUTFChars(key, nullptr);
+    if (environment->ExceptionCheck() || key_chars == nullptr) {
+        if (key_chars != nullptr) environment->ReleaseStringUTFChars(key, key_chars);
+        if (environment->ExceptionCheck()) environment->ExceptionClear();
+        return delegate();
+    }
+
+    const char *override = find_property_override(key_chars);
+    environment->ReleaseStringUTFChars(key, key_chars);
+    if (override == nullptr) return delegate();
+
+    jstring result = environment->NewStringUTF(override);
+    if (environment->ExceptionCheck() || result == nullptr) {
+        if (environment->ExceptionCheck()) environment->ExceptionClear();
+        return delegate();
+    }
+    return result;
 }
 
 }  // namespace s26spoof

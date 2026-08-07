@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <jni.h>
 
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
@@ -17,13 +18,18 @@ using PropertyReadCallback =
     void (*)(void *cookie, const char *name, const char *value, std::uint32_t serial);
 using PropertyReadCallbackFn =
     void (*)(const prop_info *info, PropertyReadCallback callback, void *cookie);
+using JavaPropertyGetFn =
+    jstring (*)(JNIEnv *environment, jclass type, jstring key, jstring default_value);
 
 void set_original_property_get(PropertyGetFn function) noexcept;
 void set_original_property_read_callback(PropertyReadCallbackFn function) noexcept;
+void set_original_java_property_get(JavaPropertyGetFn function) noexcept;
 
 int hooked_property_get(const char *key, char *value) noexcept;
 void hooked_property_read_callback(const prop_info *info,
                                    PropertyReadCallback callback,
                                    void *cookie) noexcept;
+jstring hooked_java_property_get(JNIEnv *environment, jclass type, jstring key,
+                                 jstring default_value) noexcept;
 
 }  // namespace s26spoof

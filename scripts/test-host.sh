@@ -28,7 +28,9 @@ run_maps() {
 }
 
 run_property_hooks() {
+  require_ndk
   $CXX -std=c++17 -Wall -Wextra -Werror \
+    -idirafter "$JNI_INCLUDE" \
     -I"$PROJECT_ROOT/module/jni/include" \
     -I"$PROJECT_ROOT/tests/native" \
     "$PROJECT_ROOT/tests/native/property_hooks_test.cpp" \
@@ -38,14 +40,50 @@ run_property_hooks() {
   "$BUILD_DIR/property_hooks_test"
 }
 
+require_ndk() {
+  if [ -z "${ANDROID_NDK_ROOT:-}" ]; then
+    echo "ANDROID_NDK_ROOT is required for JNI host tests" >&2
+    exit 2
+  fi
+  JNI_INCLUDE="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include"
+  if [ ! -f "$JNI_INCLUDE/jni.h" ]; then
+    echo "jni.h not found under ANDROID_NDK_ROOT" >&2
+    exit 2
+  fi
+}
+
+run_jni() {
+  require_ndk
+  $CXX -std=c++17 -Wall -Wextra -Werror \
+    -idirafter "$JNI_INCLUDE" \
+    -I"$PROJECT_ROOT/module/jni/include" \
+    -I"$PROJECT_ROOT/tests/native" \
+    "$PROJECT_ROOT/tests/native/build_fields_test.cpp" \
+    "$PROJECT_ROOT/module/jni/build_fields.cpp" \
+    -o "$BUILD_DIR/build_fields_test"
+  "$BUILD_DIR/build_fields_test"
+
+  $CXX -std=c++17 -Wall -Wextra -Werror \
+    -idirafter "$JNI_INCLUDE" \
+    -I"$PROJECT_ROOT/module/jni/include" \
+    -I"$PROJECT_ROOT/tests/native" \
+    "$PROJECT_ROOT/tests/native/java_property_hook_test.cpp" \
+    "$PROJECT_ROOT/module/jni/property_hooks.cpp" \
+    "$PROJECT_ROOT/module/jni/core.cpp" \
+    -o "$BUILD_DIR/java_property_hook_test"
+  "$BUILD_DIR/java_property_hook_test"
+}
+
 case "${1:-all}" in
   core) run_core ;;
   maps) run_maps ;;
   property-hooks) run_property_hooks ;;
+  jni) run_jni ;;
   all)
     run_core
     run_maps
     run_property_hooks
+    run_jni
     ;;
   *)
     echo "unknown test suite: $1" >&2
