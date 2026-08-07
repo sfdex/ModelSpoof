@@ -1,1 +1,6 @@
 .worktrees/
+.build/
+.test-bin/
+module/libs/
+module/obj/
+out/
