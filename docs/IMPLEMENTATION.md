@@ -1,4 +1,5 @@
 # Implementation and Maintenance Guide
+
 [简体中文](IMPLEMENTATION.zh-CN.md)
 
 ## 1. Goals and scope
@@ -97,8 +98,11 @@ the supplied default if no original is available).
 Before registration, `module/jni/module.cpp` parses `/proc/self/maps` and keeps
 only executable mappings. It de-duplicates mappings by device and inode so a
 shared ELF is registered once even if it has multiple executable ranges.
-`module/jni/native_hooks.cpp` resolves the bionic originals with `dlsym`, then
-registers and commits PLT replacements for `__system_property_get` and
+`module/jni/module.cpp` resolves the bionic originals through
+`resolve_bionic_symbol` (`dlsym(RTLD_DEFAULT, ...)`) and passes an injected
+resolver and hook API to `module/jni/native_hooks.cpp`. That file invokes the
+resolver, validates and publishes the original pointers, and orchestrates
+registration and commit of PLT replacements for `__system_property_get` and
 `__system_property_read_callback` in every retained mapping.
 
 The direct-get replacement substitutes a recognized value in the caller's
@@ -174,24 +178,34 @@ failed.
 ## 6. Maintenance recipes
 
 For every recipe, keep the module target-local. Do not add `system.prop`,
-`resetprop`, or other global writes, and do not duplicate identity literals
-outside `module/jni/include/s26spoof/identity.hpp`.
+`resetprop`, or other global writes. Do not add production identity
+configuration literals outside `module/jni/include/s26spoof/identity.hpp`;
+tests and documentation intentionally retain explicit expected values and must
+be updated together.
 
 ### Change the target package
 
-Edit `kPackageName` in `module/jni/include/s26spoof/identity.hpp`. Update the
+Edit `kPackageName` in `module/jni/include/s26spoof/identity.hpp`; it is the
+only production matching constant. Update the
 positive and negative process-name cases in
 `tests/native/core_test.cpp`, then update `tests/native/lifecycle_test.cpp` so
 target and non-target lifecycle actions still agree with the new package and
-its colon-suffixed children.
+its colon-suffixed children. Synchronize `module/module.prop`'s description if
+applicable, the metadata expectation in `scripts/verify-package.sh`,
+`README.md`, and both implementation guides
+(`docs/IMPLEMENTATION.md` and `docs/IMPLEMENTATION.zh-CN.md`).
 
 ### Change the spoofed identity
 
 Edit the five constants `kManufacturer`, `kBrand`, `kModel`, `kDevice`, and
-`kProduct` in `identity.hpp`. Update `tests/native/core_test.cpp`,
+`kProduct` in `module/jni/include/s26spoof/identity.hpp`. Update
+`tests/native/core_test.cpp`,
 `tests/native/build_fields_test.cpp`, `tests/native/property_hooks_test.cpp`,
 and `tests/native/java_property_hook_test.cpp` to assert the new values through
-every read layer.
+every read layer. Synchronize identity values in `module/module.prop`'s
+description if applicable, the expected metadata in
+`scripts/verify-package.sh`, `README.md`, and both implementation guides
+where those values appear.
 
 ### Add or remove property aliases
 
@@ -205,7 +219,8 @@ rejected-key cases in `tests/native/core_test.cpp`, and keep
 
 ### Change the rewritten Build fields
 
-Edit `kBuildFields` in `identity.hpp`. If the set of fields changes, update
+Edit `kBuildFields` in `module/jni/include/s26spoof/identity.hpp`. If the set of
+fields changes, update
 `FakeJni::fields_`, field counts, and assertions in
 `tests/native/build_fields_test.cpp`; also update any documentation or log
 expectations that depend on the five-field contract.
@@ -216,7 +231,10 @@ Edit `APP_ABI` in `module/jni/Application.mk`. Update the staging copies in
 `scripts/build.sh` and the exact package entries in
 `scripts/verify-package.sh`. Each shared library must be named
 `zygisk/<abi>.so` in the ZIP. Keep the package's exact-entry check and the
-native library export check in sync with the ABI set.
+native library export check in sync with the ABI set. If supported ABI claims
+appear there, synchronize `module/module.prop` metadata if applicable,
+`README.md`, and both implementation guides
+(`docs/IMPLEMENTATION.md` and `docs/IMPLEMENTATION.zh-CN.md`).
 
 ## 7. Build, tests, and debugging
 
@@ -234,15 +252,24 @@ r28.2 (`28.2.13676358`). `test-host.sh all` runs the core, maps, property-hook,
 JNI, and lifecycle suites. The mapping from tests to production
 responsibilities is:
 
-| Test suite | Production responsibility |
+| Test file | Production responsibility |
 | --- | --- |
-| `core_test` | target-process matching, exact prefixes/suffixes, bounded copies |
-| `maps_test` | `/proc/self/maps` parsing and executable-map de-duplication |
-| `property_hooks_test` | direct-get and callback substitution/delegation |
-| `native_hooks_test` | bionic resolution, registration, and commit fail-open behavior |
-| `build_fields_test` | five JNI field writes, counts, and exception handling |
-| `java_property_hook_test` | `native_get` signature path, Java fallback, and exceptions |
-| `lifecycle_test` | target/non-target/server callback actions |
+| `tests/native/core_test.cpp` | target-process matching, exact prefixes/suffixes, bounded copies |
+| `tests/native/maps_test.cpp` | `/proc/self/maps` parsing and executable-map de-duplication |
+| `tests/native/property_hooks_test.cpp` | direct-get and callback substitution/delegation |
+| `tests/native/native_hooks_test.cpp` | injected fake resolver/API orchestration seams and commit fail-open behavior |
+| `tests/native/build_fields_test.cpp` | five JNI field writes, counts, and exception handling |
+| `tests/native/java_property_hook_test.cpp` | direct `hooked_java_property_get` behavior and Java fallback/exceptions |
+| `tests/native/lifecycle_test.cpp` | target/non-target/server callback actions |
+
+These host tests exercise injected seams, not the platform integration itself.
+In particular, `tests/native/native_hooks_test.cpp` uses a fake resolver and
+fake hook API, so it does not test real `dlsym` resolution or Zygisk PLT
+integration. `tests/native/java_property_hook_test.cpp` directly calls
+`hooked_java_property_get`; it does not validate the `native_get` name and
+descriptor or `hookJniNativeMethods` installation. Actual JNI method lookup,
+real bionic resolution, and Zygisk hook installation require device/runtime
+verification, including the target-process log contract below.
 
 For a target process, the expected diagnostic contract contains this exact
 substring:
