@@ -1,0 +1,271 @@
+# Implementation and Maintenance Guide
+[简体中文](IMPLEMENTATION.zh-CN.md)
+
+## 1. Goals and scope
+
+This module spoofs the product identity exposed to `com.ruanmei.ithome`. The
+target is the package itself and every non-empty colon-suffixed child process,
+such as `com.ruanmei.ithome:remote`; an empty suffix is not a child-process
+match. No other application is in scope.
+
+The module changes identity values only. It explicitly does not change the
+Android version, build fingerprint, serial number, IMEI, Android ID, hardware
+capabilities, Magisk visibility, or Play Integrity. Those are separate device,
+security, or capability surfaces and are intentionally outside this project's
+contract.
+
+Android code can read product identity through three paths:
+
+1. `android.os.Build` exposes cached static Java fields.
+2. Java callers can query `android.os.SystemProperties`, whose
+   `native_get(String, String)` method reaches the property service.
+3. Native code can call bionic's direct `__system_property_get` or
+   `__system_property_read_callback` APIs.
+
+One interception mechanism cannot cover all three paths. Rewriting only the
+`Build` fields misses later Java property reads and native callers. Hooking only
+Java misses native callers, while hooking only bionic misses already-cached
+`Build` fields and Java implementations that do not reach bionic. The module
+therefore uses one narrowly scoped layer for each read path, all backed by the
+same identity constants and property allowlist.
+
+## 2. Zygisk lifecycle and data flow
+
+The complete callback and hook sequence is:
+
+```mermaid
+flowchart TD
+    A[Zygisk onLoad] --> B[preAppSpecialize]
+    B --> C{Target process?}
+    C -- No --> D[DLCLOSE_MODULE_LIBRARY]
+    C -- Yes --> E[Hook SystemProperties.native_get]
+    E --> F[Resolve bionic originals with dlsym]
+    F --> G[Register and commit PLT hooks]
+    G --> H[Android specializes the app process]
+    H --> I[postAppSpecialize]
+    I --> J[Rewrite five android.os.Build fields]
+    K[preServerSpecialize] --> D
+```
+
+`module/jni/module.cpp` is the coordinator. `onLoad` retains the Zygisk API and
+JNI environment. In `preAppSpecialize`, it reads the process nice name and
+asks `module/jni/lifecycle.cpp` whether this is the target. For a target, the
+Java `native_get` hook is installed and the executable mappings are scanned so
+the native hooks can be registered and committed before Android specializes
+the app process. The target keeps the module library loaded. A non-target app
+requests `DLCLOSE_MODULE_LIBRARY` immediately, and `preServerSpecialize`
+requests the same unload for `system_server`.
+
+`postAppSpecialize` runs only for a target and writes the five `Build` fields
+after specialization, when the app's Java runtime is ready. Thus Java and
+native property interception are installed before specialization, while the
+cached Java fields are rewritten afterward.
+
+## 3. Three identity-coverage layers
+
+The three mechanisms below are complementary: the `Build` writer covers cached
+fields, the Java hook covers property reads from Java, and the bionic PLT hooks
+cover native callers in the executable libraries visible during
+specialization.
+
+### 3.1 `android.os.Build` field writer
+
+`module/jni/build_fields.cpp` obtains the `android/os/Build` class with
+`FindClass`. For each entry in `kBuildFields`, it calls
+`GetStaticFieldID` with the `Ljava/lang/String;` type, creates the replacement
+with `NewStringUTF`, and writes it using `SetStaticObjectField`. The five
+static strings are `MANUFACTURER`, `BRAND`, `MODEL`, `DEVICE`, and `PRODUCT`.
+The writer counts attempted and successful fields and handles each field
+independently, so an individual lookup or write failure does not make it write
+an unrelated field through a different mechanism.
+
+### 3.2 Java `SystemProperties.native_get` hook
+
+The coordinator calls Zygisk's `hookJniNativeMethods` for
+`android/os/SystemProperties`, replacing `native_get` with the exact signature
+`(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;`. The method pointer
+returned by the hook operation is saved as the original delegate. The hook
+checks the Java key against the property allowlist; a recognized key returns a
+new Java string containing the mapped identity, while an unknown key, a null
+key, or a failed module-side conversion delegates to the original method (or
+the supplied default if no original is available).
+
+### 3.3 Native bionic PLT hooks
+
+Before registration, `module/jni/module.cpp` parses `/proc/self/maps` and keeps
+only executable mappings. It de-duplicates mappings by device and inode so a
+shared ELF is registered once even if it has multiple executable ranges.
+`module/jni/native_hooks.cpp` resolves the bionic originals with `dlsym`, then
+registers and commits PLT replacements for `__system_property_get` and
+`__system_property_read_callback` in every retained mapping.
+
+The direct-get replacement substitutes a recognized value in the caller's
+buffer and otherwise calls the original. The read-callback replacement invokes
+the original API with a wrapper callback. That wrapper preserves the original
+property `name`, `serial`, and caller `cookie`, and preserves an unrelated
+property's original `value`; it substitutes only an allowlisted property
+value. The allowlist and suffix matching are shared with the Java hook.
+
+## 4. Identity and property mappings
+
+The current identity is:
+
+| Identity field | Value | Property suffix |
+| --- | --- | --- |
+| Manufacturer | `samsung` | `manufacturer` |
+| Brand | `samsung` | `brand` |
+| Model | `SM-S9480` | `model` |
+| Device | `s26ultra` | `device` |
+| Product | `s26ultrachn` | `name` maps to `kProduct` |
+
+The six complete property prefix groups are:
+
+```text
+ro.product.
+ro.product.system.
+ro.product.vendor.
+ro.product.product.
+ro.product.odm.
+ro.product.system_ext.
+```
+
+Every prefix supports the suffixes `manufacturer`, `brand`, `model`,
+`device`, and `name`. The `name` suffix maps to the product value
+`kProduct` (`s26ultrachn`); it is not a separate identity literal.
+
+`module/jni/include/s26spoof/identity.hpp` is the single literal source for
+`kPackageName`, `kManufacturer`, `kBrand`, `kModel`, `kDevice`, `kProduct`, and
+the five `kBuildFields` entries. `module/jni/core.cpp` owns the prefix and
+suffix lookup through `kPropertyPrefixes` and `kPropertyValues`; it uses exact
+prefix-plus-suffix matching and returns no override for any other key.
+
+## 5. Fail-open behavior and exception safety
+
+Native installation resolves and publishes both bionic originals before it
+registers any native hook. If either `__system_property_get` or
+`__system_property_read_callback` cannot be resolved (or resolves to an
+invalid replacement), all native registration is disabled. If registration or
+the final commit is partial or fails, calls that are unrelated to a recognized
+property still delegate to the available original functions; the module does
+not invent a global property value.
+
+Recognized values are copied with a bounded capacity of `PROP_VALUE_MAX`,
+including a terminating NUL. Unknown, malformed, null, or empty keys pass
+through. The callback path retains the original property metadata and only
+changes the allowlisted value.
+
+JNI entry points preserve an exception that existed before the module began
+its work. They clear only an exception immediately created by the module while
+performing a lookup, string conversion, or field write, then take the safe
+delegate/default path. A pre-existing exception is never silently claimed by
+the module.
+
+The target log reports the layers independently. `java` reports the Java hook,
+`native_get` reports the direct bionic hook, and `native_read_callback` reports
+the callback hook. `native=1` means both native hook statuses are ready, while
+`fields=succeeded/attempted` reports the five-field writer result. This makes a
+single missing layer diagnosable without implying that the other layers also
+failed.
+
+## 6. Maintenance recipes
+
+For every recipe, keep the module target-local. Do not add `system.prop`,
+`resetprop`, or other global writes, and do not duplicate identity literals
+outside `module/jni/include/s26spoof/identity.hpp`.
+
+### Change the target package
+
+Edit `kPackageName` in `module/jni/include/s26spoof/identity.hpp`. Update the
+positive and negative process-name cases in `core_test`, then update
+`lifecycle_test` so target and non-target lifecycle actions still agree with
+the new package and its colon-suffixed children.
+
+### Change the spoofed identity
+
+Edit the five constants `kManufacturer`, `kBrand`, `kModel`, `kDevice`, and
+`kProduct` in `identity.hpp`. Update `core_test`, `build_fields_test`,
+`property_hooks_test`, and `java_property_hook_test` to assert the new values
+through every read layer.
+
+### Add or remove property aliases
+
+Edit `kPropertyPrefixes` and/or `kPropertyValues` in `module/jni/core.cpp`.
+Matching is exact: a prefix must be followed by one of the exact supported
+suffixes, with no substring or fuzzy matching. Update the recognized and
+rejected-key cases in the core tests, and keep the Java and native hook tests
+aligned with the resulting allowlist.
+
+### Change the rewritten Build fields
+
+Edit `kBuildFields` in `identity.hpp`. If the set of fields changes, update
+`FakeJni::fields_`, field counts, and assertions in `build_fields_test`; also
+update any documentation or log expectations that depend on the five-field
+contract.
+
+### Add or remove an ABI
+
+Edit `APP_ABI` in `module/jni/Application.mk`. Update the staging copies in
+`scripts/build.sh` and the exact package entries in
+`scripts/verify-package.sh`. Each shared library must be named
+`zygisk/<abi>.so` in the ZIP. Keep the package's exact-entry check and the
+native library export check in sync with the ABI set.
+
+## 7. Build, tests, and debugging
+
+Run the host suites, build the module, and verify the resulting package with
+these commands:
+
+```sh
+ANDROID_NDK_ROOT=/path/to/android-ndk ./scripts/test-host.sh all
+ANDROID_NDK_ROOT=/path/to/android-ndk ./scripts/build.sh
+ANDROID_NDK_ROOT=/path/to/android-ndk ./scripts/verify-package.sh out/s26spoof-v1.0.0.zip
+```
+
+The scripts require Android NDK r27 or newer; current verification uses NDK
+r28.2 (`28.2.13676358`). `test-host.sh all` runs the core, maps, property-hook,
+JNI, and lifecycle suites. The mapping from tests to production
+responsibilities is:
+
+| Test suite | Production responsibility |
+| --- | --- |
+| `core_test` | target-process matching, exact prefixes/suffixes, bounded copies |
+| `maps_test` | `/proc/self/maps` parsing and executable-map de-duplication |
+| `property_hooks_test` | direct-get and callback substitution/delegation |
+| `native_hooks_test` | bionic resolution, registration, and commit fail-open behavior |
+| `build_fields_test` | five JNI field writes, counts, and exception handling |
+| `java_property_hook_test` | `native_get` signature path, Java fallback, and exceptions |
+| `lifecycle_test` | target/non-target/server callback actions |
+
+For a target process, the expected diagnostic contract contains this exact
+substring:
+
+```text
+target=1 java=1 native=1 native_get=1 native_read_callback=1 fields=5/5
+```
+
+Each zero narrows the problem to a layer: `java=0` points to JNI method-hook
+installation, `native_get=0` to direct bionic registration or its delegate,
+`native_read_callback=0` to callback registration or its delegate,
+`native=0` means one or both native statuses are unavailable, and a fields
+count below `5/5` points to Build class/field lookup, string creation, or a
+field write. A missing `target=1` means process selection did not match.
+
+When changing a mapping, run the smallest affected host suite first and then
+`test-host.sh all`; after a package build, run the exact ZIP verification
+command. Runtime logs should be checked in the target process, not in a
+non-target app or `system_server`, because those processes intentionally
+request module unload.
+
+## 8. Known limitations and extension points
+
+PLT registration covers executable ELF mappings that are present when the
+target process is being specialized and `/proc/self/maps` is scanned. A
+library loaded later, or a call path that directly bypasses the registered
+PLT entry, may reach bionic without the native replacement. The Java
+`native_get` hook and the `Build` rewrite still apply to their respective
+paths.
+
+Loader-level or inline hooks could broaden native coverage, but they add ABI,
+stability, and ongoing maintenance risk. They are intentionally excluded from
+this module. Any extension should preserve target-only scope, the shared
+identity source, exact allowlist matching, and the existing fail-open behavior.
