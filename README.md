@@ -4,6 +4,13 @@
 `com.ruanmei.ithome` 主进程及其 `:*` 子进程中修改应用可见的产品身份，其他应用
 和系统进程保持原样。
 
+## 实现与维护文档
+
+面向开发者的架构说明、源码导航和二次修改指南：
+
+- [English implementation guide](docs/IMPLEMENTATION.md)
+- [中文实现与维护指南](docs/IMPLEMENTATION.zh-CN.md)
+
 ## 修改内容
 
 目标进程会看到：
