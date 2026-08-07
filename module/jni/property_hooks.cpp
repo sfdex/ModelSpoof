@@ -15,7 +15,7 @@ struct CallbackContext {
 };
 
 void override_read_callback(void *raw_context, const char *name, const char *value,
-                            std::uint32_t serial) {
+                            uint32_t serial) {
     auto *context = static_cast<CallbackContext *>(raw_context);
     if (context == nullptr || context->callback == nullptr) return;
     const char *override = find_property_override(name);

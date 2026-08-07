@@ -74,16 +74,29 @@ run_jni() {
   "$BUILD_DIR/java_property_hook_test"
 }
 
+run_lifecycle() {
+  $CXX -std=c++17 -Wall -Wextra -Werror \
+    -I"$PROJECT_ROOT/module/jni/include" \
+    -I"$PROJECT_ROOT/tests/native" \
+    "$PROJECT_ROOT/tests/native/lifecycle_test.cpp" \
+    "$PROJECT_ROOT/module/jni/lifecycle.cpp" \
+    "$PROJECT_ROOT/module/jni/core.cpp" \
+    -o "$BUILD_DIR/lifecycle_test"
+  "$BUILD_DIR/lifecycle_test"
+}
+
 case "${1:-all}" in
   core) run_core ;;
   maps) run_maps ;;
   property-hooks) run_property_hooks ;;
   jni) run_jni ;;
+  lifecycle) run_lifecycle ;;
   all)
     run_core
     run_maps
     run_property_hooks
     run_jni
+    run_lifecycle
     ;;
   *)
     echo "unknown test suite: $1" >&2

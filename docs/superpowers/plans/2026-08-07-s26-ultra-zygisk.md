@@ -35,12 +35,14 @@
 - `module/jni/include/s26spoof/maps.hpp`, `module/jni/maps.cpp`: parse and de-duplicate executable `/proc/self/maps` entries.
 - `module/jni/include/s26spoof/property_hooks.hpp`, `module/jni/property_hooks.cpp`: Java and bionic property-hook behavior and original-function storage.
 - `module/jni/include/s26spoof/build_fields.hpp`, `module/jni/build_fields.cpp`: exception-safe JNI Build field writes.
+- `module/jni/include/s26spoof/lifecycle.hpp`, `module/jni/lifecycle.cpp`: testable per-process lifecycle decisions.
 - `module/jni/module.cpp`: Zygisk lifecycle, hook installation, unload decision, and diagnostic log.
 - `tests/native/test_support.hpp`: dependency-free assertion helpers.
 - `tests/native/core_test.cpp`: identity, process matcher, aliases, and bounded copy tests.
 - `tests/native/maps_test.cpp`: map parser and fixed-capacity de-duplication tests.
 - `tests/native/property_hooks_test.cpp`: recognized override and unknown pass-through tests for native hook wrappers.
 - `tests/native/build_fields_test.cpp`: fake-JNI success and fail-open behavior tests.
+- `tests/native/lifecycle_test.cpp`: target/non-target hook and unload decisions.
 - `scripts/test-host.sh`: compile and execute all host-native tests.
 - `scripts/build.sh`: test, ndk-build, stage, validate, and ZIP the module.
 - `scripts/verify-package.sh`: assert metadata, ABI names, exports, and prohibited-file absence.
@@ -315,38 +317,48 @@ git commit -m "feat: add JNI identity adapters"
 - Create: `module/jni/module.cpp`
 - Create: `module/jni/Android.mk`
 - Create: `module/jni/Application.mk`
-- Create: `tests/native/lifecycle_contract_test.sh`
+- Create: `module/jni/include/s26spoof/lifecycle.hpp`
+- Create: `module/jni/lifecycle.cpp`
+- Create: `tests/native/lifecycle_test.cpp`
 - Modify: `scripts/test-host.sh`
 
 **Interfaces:**
 - Consumes: every production interface from Tasks 1–3.
+- Produces: `LifecycleActions lifecycle_actions_for_process(const char *)`, used directly by the Zygisk callback.
 - Produces: exported `zygisk_module_entry` through `REGISTER_ZYGISK_MODULE(S26SpoofModule)`.
 - Produces: `bool install_java_property_hook(zygisk::Api *, JNIEnv *)` and `bool install_native_property_hooks(zygisk::Api *)`, file-local helpers in `module.cpp`.
 
-- [ ] **Step 1: Write the failing lifecycle contract test**
+- [ ] **Step 1: Write the failing lifecycle behavior test**
 
-The shell test must fail until the module source and build rules exist. It asserts:
+The host test asserts that main and child target processes keep the library and enable Java hooks, native hooks, and Build writes. It also asserts that unrelated and malformed process names unload the library and enable none of those actions:
 
-```bash
-test -f module/jni/zygisk.hpp
-test -f module/jni/module.cpp
-rg -q 'REGISTER_ZYGISK_MODULE\(S26SpoofModule\)' module/jni/module.cpp
-rg -q 'DLCLOSE_MODULE_LIBRARY' module/jni/module.cpp
-rg -q 'hookJniNativeMethods' module/jni/module.cpp
-rg -q 'pltHookRegister' module/jni/module.cpp
-rg -q 'APP_ABI := arm64-v8a armeabi-v7a' module/jni/Application.mk
-rg -q 'APP_PLATFORM := android-35' module/jni/Application.mk
+```cpp
+const LifecycleActions target = lifecycle_actions_for_process("com.ruanmei.ithome");
+EXPECT_TRUE(target.target);
+EXPECT_FALSE(target.unload_library);
+EXPECT_TRUE(target.install_java_hook);
+EXPECT_TRUE(target.install_native_hooks);
+EXPECT_TRUE(target.write_build_fields);
+
+const LifecycleActions other = lifecycle_actions_for_process("com.example.other");
+EXPECT_FALSE(other.target);
+EXPECT_TRUE(other.unload_library);
+EXPECT_FALSE(other.install_java_hook);
+EXPECT_FALSE(other.install_native_hooks);
+EXPECT_FALSE(other.write_build_fields);
 ```
 
 - [ ] **Step 2: Run the contract test and verify RED**
 
-Run `./scripts/test-host.sh lifecycle`.
+Run `./scripts/test-host.sh lifecycle`, then run NDK build before adding the build files.
 
-Expected: non-zero exit at the first missing production file.
+Expected: the host compile fails because `lifecycle.cpp` is missing, and ndk-build fails because the application project/build rules are missing.
 
 - [ ] **Step 3: Add the official header, lifecycle, and NDK rules**
 
 Vendor the canonical Zygisk API v5 header unchanged from `topjohnwu/zygisk-module-sample`, preserving its 0BSD license.
+
+Implement `LifecycleActions` as a pure value derived from `is_target_process`, then make the Zygisk class follow those flags. Use C headers and the system `libstdc++` runtime support library with `APP_STL := none`; the latter supplies the `__cxa_guard_*` functions used by the official header's function-local static objects without adding NDK libc++.
 
 Implement `S26SpoofModule` with this lifecycle:
 
@@ -396,7 +408,7 @@ module/libs/armeabi-v7a/libs26spoof.so
 - [ ] **Step 5: Commit the Zygisk library**
 
 ```bash
-git add module/jni tests/native/lifecycle_contract_test.sh scripts/test-host.sh
+git add docs/superpowers/plans/2026-08-07-s26-ultra-zygisk.md module/jni tests/native/lifecycle_test.cpp scripts/test-host.sh
 git commit -m "feat: wire Zygisk identity hooks"
 ```
 

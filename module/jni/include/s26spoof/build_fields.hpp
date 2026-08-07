@@ -1,13 +1,13 @@
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 #include <jni.h>
 
 namespace s26spoof {
 
 struct BuildWriteResult {
-    std::uint8_t attempted;
-    std::uint8_t succeeded;
+    uint8_t attempted;
+    uint8_t succeeded;
     bool exception_cleared;
 };
 

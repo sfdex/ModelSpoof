@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 #include <jni.h>
 
 #if defined(__ANDROID__)
@@ -15,7 +15,7 @@ inline constexpr int kPropertyValueCapacity = 92;
 
 using PropertyGetFn = int (*)(const char *key, char *value);
 using PropertyReadCallback =
-    void (*)(void *cookie, const char *name, const char *value, std::uint32_t serial);
+    void (*)(void *cookie, const char *name, const char *value, uint32_t serial);
 using PropertyReadCallbackFn =
     void (*)(const prop_info *info, PropertyReadCallback callback, void *cookie);
 using JavaPropertyGetFn =
