@@ -113,7 +113,7 @@ value. The allowlist and suffix matching are shared with the Java hook.
 The current identity is:
 
 | Build field | Value |
-| --- | --- | --- |
+| --- | --- |
 | `MANUFACTURER` | `samsung` |
 | `BRAND` | `samsung` |
 | `MODEL` | `SM-S9480` |
