@@ -52,9 +52,11 @@ JNI environment. In `preAppSpecialize`, it reads the process nice name and
 asks `module/jni/lifecycle.cpp` whether this is the target. For a target, the
 Java `native_get` hook is installed and the executable mappings are scanned so
 the native hooks can be registered and committed before Android specializes
-the app process. The target keeps the module library loaded. A non-target app
-requests `DLCLOSE_MODULE_LIBRARY` immediately, and `preServerSpecialize`
-requests the same unload for `system_server`.
+the app process. The target keeps the module library loaded because the target
+hook callback pointers live in that library and must remain valid after
+specialization. A non-target app and `system_server` install no hooks, so they
+can safely request `DLCLOSE_MODULE_LIBRARY`; the non-target app does so
+immediately and `preServerSpecialize` does so for `system_server`.
 
 `postAppSpecialize` runs only for a target and writes the five `Build` fields
 after specialization, when the app's Java runtime is ready. Thus Java and
@@ -110,13 +112,13 @@ value. The allowlist and suffix matching are shared with the Java hook.
 
 The current identity is:
 
-| Identity field | Value | Property suffix |
+| Build field | Value |
 | --- | --- | --- |
-| Manufacturer | `samsung` | `manufacturer` |
-| Brand | `samsung` | `brand` |
-| Model | `SM-S9480` | `model` |
-| Device | `s26ultra` | `device` |
-| Product | `s26ultrachn` | `name` maps to `kProduct` |
+| `MANUFACTURER` | `samsung` |
+| `BRAND` | `samsung` |
+| `MODEL` | `SM-S9480` |
+| `DEVICE` | `s26ultra` |
+| `PRODUCT` | `s26ultrachn` |
 
 The six complete property prefix groups are:
 
@@ -129,9 +131,10 @@ ro.product.odm.
 ro.product.system_ext.
 ```
 
-Every prefix supports the suffixes `manufacturer`, `brand`, `model`,
-`device`, and `name`. The `name` suffix maps to the product value
-`kProduct` (`s26ultrachn`); it is not a separate identity literal.
+Property suffix mappings are separate from the Build-field table: every prefix
+supports `manufacturer` → `kManufacturer`, `brand` → `kBrand`, `model` →
+`kModel`, `device` → `kDevice`, and `name` → `kProduct`. The `name` suffix
+therefore maps to `s26ultrachn`; it is not a separate identity literal.
 
 `module/jni/include/s26spoof/identity.hpp` is the single literal source for
 `kPackageName`, `kManufacturer`, `kBrand`, `kModel`, `kDevice`, `kProduct`, and
@@ -143,8 +146,9 @@ prefix-plus-suffix matching and returns no override for any other key.
 
 Native installation resolves and publishes both bionic originals before it
 registers any native hook. If either `__system_property_get` or
-`__system_property_read_callback` cannot be resolved (or resolves to an
-invalid replacement), all native registration is disabled. If registration or
+`__system_property_read_callback` cannot be resolved, or its `dlsym` result is
+an invalid resolved original (null or equal to the replacement hook), all
+native registration is disabled. If registration or
 the final commit is partial or fails, calls that are unrelated to a recognized
 property still delegate to the available original functions; the module does
 not invent a global property value.
@@ -176,31 +180,35 @@ outside `module/jni/include/s26spoof/identity.hpp`.
 ### Change the target package
 
 Edit `kPackageName` in `module/jni/include/s26spoof/identity.hpp`. Update the
-positive and negative process-name cases in `core_test`, then update
-`lifecycle_test` so target and non-target lifecycle actions still agree with
-the new package and its colon-suffixed children.
+positive and negative process-name cases in
+`tests/native/core_test.cpp`, then update `tests/native/lifecycle_test.cpp` so
+target and non-target lifecycle actions still agree with the new package and
+its colon-suffixed children.
 
 ### Change the spoofed identity
 
 Edit the five constants `kManufacturer`, `kBrand`, `kModel`, `kDevice`, and
-`kProduct` in `identity.hpp`. Update `core_test`, `build_fields_test`,
-`property_hooks_test`, and `java_property_hook_test` to assert the new values
-through every read layer.
+`kProduct` in `identity.hpp`. Update `tests/native/core_test.cpp`,
+`tests/native/build_fields_test.cpp`, `tests/native/property_hooks_test.cpp`,
+and `tests/native/java_property_hook_test.cpp` to assert the new values through
+every read layer.
 
 ### Add or remove property aliases
 
 Edit `kPropertyPrefixes` and/or `kPropertyValues` in `module/jni/core.cpp`.
 Matching is exact: a prefix must be followed by one of the exact supported
 suffixes, with no substring or fuzzy matching. Update the recognized and
-rejected-key cases in the core tests, and keep the Java and native hook tests
-aligned with the resulting allowlist.
+rejected-key cases in `tests/native/core_test.cpp`, and keep
+`tests/native/property_hooks_test.cpp`,
+`tests/native/java_property_hook_test.cpp`, and
+`tests/native/native_hooks_test.cpp` aligned with the resulting allowlist.
 
 ### Change the rewritten Build fields
 
 Edit `kBuildFields` in `identity.hpp`. If the set of fields changes, update
-`FakeJni::fields_`, field counts, and assertions in `build_fields_test`; also
-update any documentation or log expectations that depend on the five-field
-contract.
+`FakeJni::fields_`, field counts, and assertions in
+`tests/native/build_fields_test.cpp`; also update any documentation or log
+expectations that depend on the five-field contract.
 
 ### Add or remove an ABI
 
