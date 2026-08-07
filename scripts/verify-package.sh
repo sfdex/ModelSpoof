@@ -87,6 +87,10 @@ for ABI in arm64-v8a armeabi-v7a; do
     echo "missing defined GLOBAL DEFAULT zygisk_module_entry export in $ABI" >&2
     exit 1
   fi
+  if "$READELF" -S "$VERIFY_TMP_DIR/$ABI.so" | grep -Fq '.note.gnu.build-id'; then
+    echo "non-reproducible GNU build ID section found in $ABI" >&2
+    exit 1
+  fi
 done
 
 echo "package verification: PASS"

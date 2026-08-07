@@ -129,6 +129,7 @@ The system-server callback is separate from this flow and immediately requests m
 - Build `arm64-v8a` and `armeabi-v7a` without the NDK C++ STL, following the official Zygisk sample guidance.
 - Package `module.prop`, `skip_mount`, and the two ABI libraries as `zygisk/arm64-v8a.so` and `zygisk/armeabi-v7a.so`.
 - Normalize archive timestamps from `SOURCE_DATE_EPOCH` (or the Git commit time) so clean builds are byte-for-byte reproducible.
+- Disable the path-sensitive GNU linker build ID; package verification rejects either ABI if that note reappears.
 - Do not include `system.prop` or a mounted `system` directory.
 
 ## Testing

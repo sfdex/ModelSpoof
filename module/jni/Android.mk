@@ -19,6 +19,6 @@ LOCAL_CPPFLAGS := \
     -fvisibility-inlines-hidden \
     -ffunction-sections \
     -fdata-sections
-LOCAL_LDFLAGS := -Wl,--gc-sections
+LOCAL_LDFLAGS := -Wl,--gc-sections -Wl,--build-id=none
 LOCAL_LDLIBS := -llog -ldl -lstdc++
 include $(BUILD_SHARED_LIBRARY)
